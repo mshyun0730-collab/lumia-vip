@@ -284,7 +284,7 @@
         <div class="step">
           <div class="step-n">STEP 01</div>
           <div class="step-t">사전 신청</div>
-          <div class="step-d">아래 신청서 작성 후 매장 방문 또는 인스타 DM 접수</div>
+          <div class="step-d">아래 신청서를 작성해 제출하면 바로 접수됩니다</div>
         </div>
         <div class="step">
           <div class="step-n">STEP 02</div>
@@ -333,8 +333,11 @@
             <option value="온라인 카드 결제 링크 요청">온라인 카드 결제 링크 요청</option>
           </select>
         </div>
-        <button class="cta-btn" id="btnApply">신청 내용 생성 및 복사하기</button>
+        <button class="cta-btn" id="btnApply">선착순 VIP 사전 신청 접수하기</button>
         <div class="apply-result" id="applyResult"></div>
+        <p style="margin:10px 0 0;font-size:12px;color:var(--muted);text-align:center;">
+          신청 내용은 LUMIA COFFEE 안성 본점 구글 시트에 바로 저장되며, 확인 후 개별 연락드립니다.
+        </p>
       </div>
     </section>
 
@@ -346,28 +349,110 @@
   </div>
 
   <script>
-    document.getElementById('btnApply').onclick = async () => {
-      const name = document.getElementById('uName').value.trim();
-      const phone = document.getElementById('uPhone').value.trim();
-      const plan = document.getElementById('uPlan').value;
-      const time = document.getElementById('uTime').value;
-      const pay = document.getElementById('uPay').value;
+    /* ── LUMIA 모닝 VIP 신청 → 구글 설문지 자동 접수 ─────────────────
+       신청 버튼을 누르면 아래 값이 구글 설문지(formResponse)로 바로 전송되어
+       'LUMIA_모닝VIP_사전신청' 스프레드시트에 자동으로 한 줄씩 쌓입니다.
+       (질문을 삭제·재추가하지 않는 한 entry 번호는 그대로 유효합니다.) */
+    var FORM_ACTION = 'https://docs.google.com/forms/d/e/1FAIpQLScSGnire9k2PO1Zb22xOGm5bFJaXrb3UZp1WtkMxdEaoif_RA/formResponse';
+    var ENTRY = {
+      name:  'entry.693465813',
+      phone: 'entry.19135655',
+      plan:  'entry.1587707897',
+      time:  'entry.1165531258',
+      pay:   'entry.1664008238'
+    };
+
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+
+    function showResult(html, isError) {
+      var box = document.getElementById('applyResult');
+      box.style.display = 'block';
+      box.style.background = isError ? 'rgba(231,76,60,0.16)' : 'rgba(46, 204, 113, 0.14)';
+      box.style.borderColor = isError ? 'rgba(231,76,60,0.45)' : 'rgba(46, 204, 113, 0.45)';
+      box.style.color = isError ? '#ff8a7a' : '#a3f7c4';
+      box.innerHTML = html;
+    }
+
+    window.resetApply = function () {
+      document.getElementById('uName').value = '';
+      document.getElementById('uPhone').value = '';
+      document.getElementById('applyResult').style.display = 'none';
+      document.getElementById('uName').focus();
+    };
+
+    document.getElementById('btnApply').onclick = async function () {
+      var btn = this;
+      var name = document.getElementById('uName').value.trim();
+      var phone = document.getElementById('uPhone').value.trim();
+      var plan = document.getElementById('uPlan').value;
+      var time = document.getElementById('uTime').value;
+      var pay = document.getElementById('uPay').value;
+
       if (!name || !phone) {
-        const box = document.getElementById('applyResult');
-        box.style.display = 'block';
-        box.style.background = 'rgba(231,76,60,0.16)';
-        box.style.borderColor = 'rgba(231,76,60,0.45)';
-        box.style.color = '#ff8a7a';
-        box.innerHTML = '성함과 연락처를 입력해 주세요.';
+        showResult('성함과 연락처를 입력해 주세요.', true);
         return;
       }
-      const msg = `[LUMIA 모닝 VIP 신청]\n성함: ${name}\n연락처: ${phone}\n회원권: ${plan}\n희망시간: ${time}\n결제방법: ${pay}`;
-      const box = document.getElementById('applyResult');
-      box.style.display = 'block';
-      box.style.background = 'rgba(46, 204, 113, 0.14)';
-      box.style.borderColor = 'rgba(46, 204, 113, 0.45)';
-      box.style.color = '#a3f7c4';
-      box.innerHTML = `<strong>신청 양식이 만들어졌습니다!</strong><br>아래 네모를 꾹 눌러 복사한 뒤 매장 인스타 DM으로 보내주세요.<pre style="white-space:pre-wrap;user-select:all;-webkit-user-select:all;margin:8px 0 0;padding:10px;background:rgba(0,0,0,0.35);border-radius:8px;font-family:inherit;color:#fff;">${msg}</pre>`;
+      if (phone.replace(/[^0-9]/g, '').length < 9) {
+        showResult('연락처를 정확히 입력해 주세요. (예: 010-1234-5678)', true);
+        return;
+      }
+      if (btn.disabled) return;
+
+      var msg = '[LUMIA 모닝 VIP 신청]\n성함: ' + name + '\n연락처: ' + phone + '\n회원권: ' + plan + '\n희망시간: ' + time + '\n결제방법: ' + pay;
+      var label = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = '신청 접수 중...';
+
+      var body = new URLSearchParams();
+      body.append(ENTRY.name, name);
+      body.append(ENTRY.phone, phone);
+      body.append(ENTRY.plan, plan);
+      body.append(ENTRY.time, time);
+      body.append(ENTRY.pay, pay);
+
+      var sent = false;
+      try {
+        await fetch(FORM_ACTION, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+          body: body.toString(),
+          keepalive: true
+        });
+        sent = true;
+      } catch (e) {
+        sent = false;
+      }
+
+      btn.disabled = false;
+      btn.textContent = label;
+
+      var preStyle = 'white-space:pre-wrap;user-select:all;-webkit-user-select:all;margin:8px 0 0;padding:10px;background:rgba(0,0,0,0.35);border-radius:8px;font-family:inherit;color:#fff;';
+      var resetStyle = 'margin-top:10px;background:transparent;border:1px solid rgba(255,255,255,0.35);color:#fff;border-radius:8px;padding:8px 14px;font-size:13px;cursor:pointer;';
+
+      if (sent) {
+        showResult(
+          '<strong>사전 신청이 접수되었습니다. 감사합니다!</strong><br>' +
+          esc(name) + ' 님 · ' + esc(plan) + '<br>' +
+          '확인 후 VIP 카드 발급 안내를 순서대로 연락드립니다.' +
+          '<details style="margin-top:10px;"><summary style="cursor:pointer;color:#fff;font-size:13px;">접수 내용 보기</summary>' +
+          '<pre style="' + preStyle + '">' + esc(msg) + '</pre></details>' +
+          '<button type="button" onclick="resetApply()" style="' + resetStyle + '">다른 분 신청하기</button>',
+          false
+        );
+        document.getElementById('uName').value = '';
+        document.getElementById('uPhone').value = '';
+      } else {
+        showResult(
+          '<strong>접수가 전송되지 않았습니다.</strong><br>아래 내용을 복사해서 매장으로 보내주세요 (인스타 DM @jinsim_gamjatang 또는 매장 방문).' +
+          '<pre style="' + preStyle + '">' + esc(msg) + '</pre>',
+          true
+        );
+      }
     };
   </script>
 </body>
